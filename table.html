@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<script src="/_sdk/axidps.js"></script>
+<script src="counts.js"></script>
+<style>
+  body { padding: 3px 4px 5px; min-width: 200px; box-sizing: border-box; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 0 5px; height: var(--rh); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 600; border-bottom: var(--bw) solid var(--line); cursor: pointer; }
+  th:first-child { text-align: left; }
+  th.c { text-align: right; min-width: calc(34px * var(--text-scale, 1)); }
+  th.on { color: var(--title); box-shadow: inset 0 -2px 0 var(--accent); }
+  th img { width: calc(16px * var(--text-scale, 1)); height: calc(16px * var(--text-scale, 1)); vertical-align: middle; }
+  td.c { text-align: right; }
+  td.n { max-width: calc(130px * var(--text-scale, 1)); overflow: hidden; text-overflow: ellipsis; }
+  td.n img { width: calc(15px * var(--text-scale, 1)); height: calc(15px * var(--text-scale, 1)); vertical-align: middle; margin-right: 4px; }
+  tr.me td.n { font-weight: 600; }
+  tr.dim td { opacity: .5; }
+  td.z { color: var(--faint, var(--dim)); }
+  tr.total td { color: var(--title); font-weight: 600; border-top: var(--bw) solid var(--line); }
+  .empty { color: var(--dim); padding: 4px 2px; margin: 0; }
+  .note { color: var(--dim); font-size: .85em; padding: 3px 2px 0; }
+</style>
+<div id="out"><p class="empty">Waiting for combat data…</p></div>
+<script>
+  "use strict";
+  const C = window.conditions;
+  const esc = s => axidps.esc(String(s ?? ""));
+  let info = null, settings = {}, cols = null, look = null, game = null, fight = null;
+  let tally = C.empty(), phase = null, gotCombat = false;
+  const shown = {title: null, status: null};
+
+  const show = () => C.SHOW.includes(settings.show) ? settings.show : (C.DEFAULTS[info && info.window] || C.DEFAULTS["conditions-1"]).show;
+  const myCols = () => cols || C.cleanCols(settings.cols) || (C.DEFAULTS[info && info.window] || C.DEFAULTS["conditions-1"]).cols;
+  const wvw = () => !!(game && game.mode === "wvw");
+
+  function num(v, sh) {
+    if (v === null) return "–";
+    if (v === 0) return "0";
+    if (sh === "Damage") return axidps.fmt ? axidps.fmt(v) : String(Math.round(v));
+    if (sh === "Stacks applied") return String(v);
+    return v >= 100 ? String(Math.round(v)) : v.toFixed(1);
+  }
+
+  function icon(id) {
+    const src = axidps.buffIcon ? axidps.buffIcon(id) : "";
+    return src ? `<img src="${esc(src)}" alt="">` : esc(C.NAME[id].slice(0, 4));
+  }
+
+  function render() {
+    const out = document.getElementById("out");
+    const set = html => { if (out._html !== html) { out._html = html; out.innerHTML = html; } };
+    const sh = show(), cs = myCols();
+    const t = C.title(sh) + (tally.missed > 0 ? " !" : "");
+    if (t !== shown.title) axidps.window.setTitle(shown.title = t);
+    if (fight && axidps.fightStatus) {
+      const st = axidps.fightStatus(fight), k = st.text + "|" + st.live;
+      if (k !== shown.status) { shown.status = k; axidps.window.setStatus(st.text, {live: st.live}); }
+    }
+    if (fight && fight.past != null) {
+      set(`<p class="empty">Live fights only. Pick the current fight to see conditions.</p>`);
+      return;
+    }
+    if (!cs.length) {
+      set(`<p class="empty">No columns. Choose some on the hub's Conditions — Columns page.</p>`);
+      return;
+    }
+    const r = C.rows(tally, {show: sh, cols: cs, sort: Number(settings.sort)});
+    if (!r.rows.length) {
+      const idle = fight && fight.state !== "fight" && axidps.emptyText ? axidps.emptyText(fight) : "";
+      set(`<p class="empty">${esc(idle || (gotCombat ? "Nothing yet this fight." : "Waiting for combat data…"))}</p>`);
+      return;
+    }
+    const max = look && look.rows > 0 ? look.rows : Infinity;
+    const head = `<tr><th>Name</th>` + cs.map(id =>
+      `<th class="c${id === r.sort ? " on" : ""}" data-id="${id}" data-tip="${esc(C.NAME[id])}">${icon(id)}</th>`).join("") + `</tr>`;
+    const body = r.rows.slice(0, max).map(p => {
+      const spec = axidps.specIcon && p.spec ? `<img src="${esc(axidps.specIcon(p.spec))}" alt="">` : "";
+      const colour = axidps.profColor && p.prof ? ` style="color:${esc(axidps.profColor(p.prof))}"` : "";
+      const tip = p.exact ? "" : ` data-tip="Not sharing: only shared or your own condition damage is known"`;
+      return `<tr class="${p.me ? "me" : ""}${p.exact ? "" : " dim"}"${tip}><td class="n"${colour}>${spec}${esc(p.name)}</td>` +
+        p.cells.map(v => `<td class="c${v === 0 ? " z" : ""}">${num(v, sh)}</td>`).join("") + `</tr>`;
+    }).join("");
+    const total = `<tr class="total"><td class="n">Total</td>` + r.total.map(v => `<td class="c">${num(v, sh)}</td>`).join("") + `</tr>`;
+    const note = tally.missed > 0 ? `<div class="note">Some events were missed; numbers may be low.</div>` : "";
+    set(`<table>${head}${body}${total}</table>${note}`);
+  }
+
+  // Redraw at most a few times a second; combat batches come about twice a second.
+  let pending = false;
+  const later = () => { if (!pending) { pending = true; setTimeout(() => { pending = false; render(); }, 150); } };
+
+  document.addEventListener("click", e => {
+    const th = e.target.closest("th[data-id]");
+    if (!th) return;
+    axidps.settings.set({...axidps.settings.get(), sort: Number(th.dataset.id)});
+  });
+
+  function takeCols(c) {
+    const clean = C.cleanCols(c);
+    if (!clean) return;
+    cols = clean;
+    if (JSON.stringify(clean) !== JSON.stringify(axidps.settings.get().cols)) axidps.settings.set({...axidps.settings.get(), cols: clean});
+    later();
+  }
+
+  axidps.on("settings", s => {
+    settings = s || {};
+    if (!cols) cols = C.cleanCols(settings.cols);
+    if (info && axidps.send) axidps.send(C.CHANNEL, {window: info.window, show: show()});
+    later();
+  });
+  axidps.on("look", l => { look = l; later(); });
+  axidps.on("game", g => { game = g; });
+  axidps.on("fight", f => {
+    fight = f;
+    const s = C.fightStep(phase, f);
+    phase = s.state;
+    if (s.step === "clear") tally = C.empty();
+    later();
+  });
+  axidps.on("combat", b => {
+    gotCombat = true;
+    if (phase !== "fight" || (fight && fight.past != null)) return;
+    C.ingest(tally, b, {wvw: wvw()});
+    later();
+  });
+  axidps.on("channel", m => {
+    if (!m || m.channel !== C.CHANNEL || !info || m.from !== info.plugin || !m.data) return;
+    const d = m.data;
+    if (d.cols && typeof d.cols === "object" && d.cols[info.window]) takeCols(d.cols[info.window]);
+    if (d.want === "show") axidps.send(C.CHANNEL, {window: info.window, show: show()});
+  });
+  axidps.ready(i => {
+    info = i || {};
+    const ev = axidps.events || [];
+    if (!ev.includes("combat") || !ev.includes("game") || !axidps.buffIcon) {
+      document.getElementById("out").innerHTML = `<p class="empty">Needs a newer axidps (1.2.4 or later).</p>`;
+      return;
+    }
+    if (axidps.send) {
+      axidps.send(C.CHANNEL, {want: "cols"});
+      axidps.send(C.CHANNEL, {window: info.window, show: show()});
+    }
+    render();
+  });
+</script>

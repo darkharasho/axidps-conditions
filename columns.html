@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<script src="/_sdk/axidps.js"></script>
+<script src="counts.js"></script>
+<style>
+  body { padding: 6px 10px 10px; box-sizing: border-box; }
+  h2 { color: var(--title); font-size: 1.05em; margin: 0; }
+  .sub { color: var(--dim); margin: 2px 0 10px; }
+  .row + .grid { margin-top: 6px; }
+  .grid + .row { margin-top: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(128px * var(--text-scale, 1)), 1fr)); gap: 6px; }
+  button.t { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: var(--r, 4px);
+    border: var(--bw, 1px) solid var(--line); background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+  button.t:hover { background: var(--raise-hi, var(--raise)); }
+  button.t img { width: calc(20px * var(--text-scale, 1)); height: calc(20px * var(--text-scale, 1)); }
+  button.t.on { background: var(--raise); border-color: var(--accent); color: var(--title); }
+  button.t .k { margin-left: auto; color: var(--accent); font-weight: 600; font-size: .85em; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; }
+  button.reset { background: none; border: none; color: var(--accent); font: inherit; cursor: pointer; padding: 0; }
+</style>
+<div id="out"></div>
+<script>
+  "use strict";
+  const C = window.conditions;
+  const esc = s => axidps.esc(String(s ?? ""));
+  const WINDOWS = Object.keys(C.DEFAULTS);
+  let info = null, cols = null, shows = {};
+
+  const load = () => {
+    const saved = (axidps.settings.get().cols) || {};
+    const out = {};
+    for (const w of WINDOWS) out[w] = C.cleanCols(saved[w]) || C.DEFAULTS[w].cols.slice();
+    return out;
+  };
+
+  function save() {
+    axidps.settings.set({...axidps.settings.get(), cols});
+    if (axidps.send) axidps.send(C.CHANNEL, {cols});
+  }
+
+  function render() {
+    if (!cols) return;
+    const html = WINDOWS.map((w, i) => {
+      const sh = shows[w] || C.DEFAULTS[w].show;
+      const tiles = C.CONDITIONS.map(c => {
+        const at = cols[w].indexOf(c.id);
+        const src = axidps.buffIcon ? axidps.buffIcon(c.id) : "";
+        return `<button class="t${at >= 0 ? " on" : ""}" data-w="${w}" data-id="${c.id}">` +
+          (src ? `<img src="${esc(src)}" alt="">` : "") + `<span>${esc(c.name)}</span>` +
+          (at >= 0 ? `<span class="k">${at + 1}</span>` : "") + `</button>`;
+      }).join("");
+      return `<div class="row"><h2>${i === 0 ? "First" : "Second"} table: ${esc(C.title(sh))}</h2>` +
+        `<button class="reset" data-reset="${w}">Default columns</button></div><div class="grid">${tiles}</div>`;
+    }).join("");
+    document.getElementById("out").innerHTML = `<p class="sub">Tap a condition to add or remove its column; the numbers are the ` +
+      `column order. What a table counts is its Show setting, on its window's page.</p>` + html;
+  }
+
+  document.addEventListener("click", e => {
+    const r = e.target.closest("[data-reset]");
+    if (r) { cols[r.dataset.reset] = C.DEFAULTS[r.dataset.reset].cols.slice(); save(); render(); return; }
+    const t = e.target.closest("button.t");
+    if (!t) return;
+    const w = t.dataset.w, id = Number(t.dataset.id), list = cols[w];
+    const at = list.indexOf(id);
+    if (at >= 0) list.splice(at, 1); else if (list.length < C.MAX_COLS) list.push(id);
+    save();
+    render();
+  });
+
+  axidps.on("settings", () => { if (info) { cols = load(); render(); } });
+  axidps.on("channel", m => {
+    if (!m || m.channel !== C.CHANNEL || !info || m.from !== info.plugin || !m.data) return;
+    const d = m.data;
+    if (d.want === "cols" && cols) axidps.send(C.CHANNEL, {cols});
+    if (d.window && C.SHOW.includes(d.show) && shows[d.window] !== d.show) { shows[d.window] = d.show; render(); }
+  });
+  axidps.ready(i => {
+    info = i || {};
+    cols = load();
+    if (axidps.send) {
+      axidps.send(C.CHANNEL, {cols});
+      axidps.send(C.CHANNEL, {want: "show"});
+    }
+    render();
+  });
+</script>

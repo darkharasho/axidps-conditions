@@ -1,0 +1,27 @@
+{
+  "id": "darkharasho.conditions",
+  "name": "Conditions",
+  "version": "0.1.0",
+  "author": "darkharasho",
+  "summary": "Squad conditions by player",
+  "api": 1,
+  "permissions": ["fight", "combat", "game"],
+  "channels": ["darkharasho.conditions.columns"],
+  "windows": [
+    {"id": "conditions-1", "title": "Conditions", "entry": "table.html", "open": false, "place": "beside-meter", "wvw": true,
+     "description": "how much of each condition your squad put on enemies",
+     "icon": "grid",
+     "settings": [
+       {"key": "show", "type": "choice", "label": "Show", "options": ["Seconds applied", "Stacks applied", "Damage"], "default": "Seconds applied"}
+     ]},
+    {"id": "conditions-2", "title": "Conditions", "entry": "table.html", "open": false, "place": "beside-meter", "wvw": true,
+     "description": "a second conditions table, set up for condition damage",
+     "icon": "grid",
+     "settings": [
+       {"key": "show", "type": "choice", "label": "Show", "options": ["Seconds applied", "Stacks applied", "Damage"], "default": "Damage"}
+     ]},
+    {"id": "columns", "title": "Conditions — Columns", "entry": "columns.html", "in": "hub", "popout": true,
+     "description": "choose each conditions table's columns",
+     "icon": "columns"}
+  ]
+}
