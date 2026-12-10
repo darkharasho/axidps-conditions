@@ -38,7 +38,8 @@ Both tables start set to **Only in WvW**; switch that off on a window's page to 
 
 - **combat** (needs verification): the live combat events, for the condition applications and
   condition damage ticks.
-- **fight**: when fights start and end, so the tables reset with the meter.
+- **fight-live** (needs verification): when fights start and end, as they happen, so the tables
+  reset with the meter and match the combat events. Needs axidps 1.5.0 or later.
 - **game**: whether you're in WvW, for which targets count.
 
 No network access.

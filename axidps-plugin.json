@@ -1,11 +1,11 @@
 {
   "id": "darkharasho.conditions",
   "name": "Conditions",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "darkharasho",
   "summary": "Squad conditions by player",
   "api": 1,
-  "permissions": ["fight", "combat", "game"],
+  "permissions": ["fight-live", "combat", "game"],
   "channels": ["darkharasho.conditions.columns"],
   "windows": [
     {"id": "conditions-1", "title": "Conditions", "entry": "table.html", "open": false, "place": "beside-meter", "wvw": true,
