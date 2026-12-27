@@ -23,6 +23,7 @@ did.
   conditions. Changes show straight away.
 
 Both tables start set to **Only in WvW**; switch that off on a window's page to use them in PvE.
+Each table's page also has **Rows before scroll** and **Compact rows** (AxiDPS 1.7.19 or later).
 
 ## What counts
 
